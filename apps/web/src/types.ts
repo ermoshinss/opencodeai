@@ -42,6 +42,14 @@ export interface Role {
   can_edit: boolean;
 }
 
+export interface Permission {
+  id: string;
+  code: string;
+  description: string;
+  module_code: string;
+  created_at: string;
+}
+
 export interface Superadmin {
   user_id: string;
   granted_by: string | null;

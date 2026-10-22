@@ -13,11 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.modules.authorization.models import Role, RoleAssignment, Superadmin
+from app.modules.authorization.models import Permission, Role, RoleAssignment, Superadmin
 from app.modules.tenancy import service as tenancy_service
 from app.modules.tenancy.models import Resource
 
 FORBIDDEN_ROLE_CODE = "superadmin"
+PROTECTED_ROLE_CODE = "superadmin"
 
 
 def is_superadmin(db: Session, user_id: uuid.UUID) -> bool:
@@ -31,8 +32,37 @@ def get_role(db: Session, role_code: str) -> Role:
     return role
 
 
+def get_role_by_id(db: Session, role_id: uuid.UUID) -> Role:
+    role = db.get(Role, role_id)
+    if role is None:
+        raise ApiError("role_not_found", "Роль не найдена", status_code=404)
+    return role
+
+
 def list_roles(db: Session) -> list[Role]:
     return list(db.scalars(select(Role).order_by(Role.code)))
+
+
+def list_permissions(db: Session) -> list[Permission]:
+    return list(db.scalars(select(Permission).order_by(Permission.code)))
+
+
+def update_role_rights(db: Session, role_id: uuid.UUID, can_view: bool, can_edit: bool) -> Role:
+    """Изменить права роли. `edit ⇒ view`; права `superadmin` неизменяемы."""
+    role = get_role_by_id(db, role_id)
+    if role.code == PROTECTED_ROLE_CODE:
+        raise ApiError(
+            "protected_role",
+            "Права роли superadmin изменять нельзя",
+            status_code=400,
+        )
+    if can_edit:
+        can_view = True
+    role.can_view = can_view
+    role.can_edit = can_edit
+    db.commit()
+    db.refresh(role)
+    return role
 
 
 def effective_rights(db: Session, user_id: uuid.UUID, node_id: uuid.UUID) -> set[str]:

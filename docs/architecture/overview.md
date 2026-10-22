@@ -154,6 +154,9 @@ opencodeai/
 | POST | `/api/v1/homes/{home}/climate/devices/{sub}/command` | `edit` |
 | POST | `/api/v1/homes/{home}/roles` | `edit` дома |
 | GET | `/api/v1/admin/*` | superadmin |
+| GET | `/api/v1/admin/access/roles` | superadmin |
+| PATCH | `/api/v1/admin/access/roles/{role_id}` | superadmin |
+| GET | `/api/v1/admin/access/permissions` | superadmin |
 
 ## 8. Стек
 
@@ -173,7 +176,18 @@ opencodeai/
   жильцу — `view`, управление — ролям с `edit`.
 - Кабинет жильца: «мои дома → модули → подмодули (статус)».
 - Админка: дерево домов, роли, назначения, суперадмины.
-- Суперадмин `ermoshinss` (bootstrap).
+- Раздел «Управление доступами» (экран админа, меню разделов): первый
+  раздел **«Справочник»** — роли (права `view`/`edit` редактируются,
+  `edit ⇒ view`) и каталог прав (`authz.permissions`, только чтение);
+  роль `superadmin` защищена от снятия прав. `role_permissions` не
+  используется — единственный источник истины `roles.can_view/can_edit`.
+  Второй раздел **«Суперадмины»** — список пользователей и выдача/снятие
+  платформенного суперадмина (`GET /admin/superadmins`,
+  `POST/DELETE /admin/users/{id}/superadmin`); снятие собственного статуса
+  заблокировано в UI.
+- Суперадмин платформы (bootstrap): создаётся миграцией `0010` из
+  `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` (имя не хардкодится; без env
+  учётка не создаётся).
 - Тесты (auth, наследование прав, изоляция узлов, вертикаль), CI.
 
 ## 10. Планируемые доработки (зафиксированы)

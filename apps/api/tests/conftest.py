@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import uuid
+from collections.abc import Generator
 from pathlib import Path
 
 import psycopg
@@ -22,7 +23,7 @@ HOST = os.getenv("POSTGRES_HOST", "127.0.0.1")
 PORT = int(os.getenv("POSTGRES_PORT", "5433"))
 USER = os.getenv("POSTGRES_USER", "app_user")
 
-SUPERADMIN_EMAIL = "ermoshinss"
+SUPERADMIN_EMAIL = "admin@test.local"
 SUPERADMIN_PASSWORD = "synthetic-superadmin-pass"
 
 
@@ -99,7 +100,7 @@ _run_migrations()
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _test_database() -> None:
+def _test_database() -> Generator[None, None, None]:
     yield
     _env_file.unlink(missing_ok=True)
     with _connect_admin() as conn:

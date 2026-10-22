@@ -5,9 +5,8 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.main import app
+from fastapi.testclient import TestClient
 
 from tests import helpers
 
@@ -118,7 +117,9 @@ def test_device_rbac_edit_required(setup: dict) -> None:
     ).json()
     controller = next(d for d in devices if d["kind"] == "controller")
 
-    helpers.assign_role(client, owner, home_id, "cl-viewer@test.local", "user", uuid.UUID(controller["id"]))
+    helpers.assign_role(
+        client, owner, home_id, "cl-viewer@test.local", "user", uuid.UUID(controller["id"])
+    )
     viewer = helpers.login(client, "cl-viewer@test.local")
 
     readings = client.get(

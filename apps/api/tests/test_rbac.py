@@ -5,9 +5,8 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.main import app
+from fastapi.testclient import TestClient
 
 from tests import helpers
 
@@ -38,7 +37,9 @@ def ctx() -> dict:
         "user",
         uuid.UUID(module["id"]),
     )
-    device = helpers.create_device(client, alice, uuid.UUID(home_a["id"]), "Контролер А", "controller")
+    device = helpers.create_device(
+        client, alice, uuid.UUID(home_a["id"]), "Контролер А", "controller"
+    )
 
     home_b = client.get("/api/v1/homes", headers=helpers.auth(dave)).json()[0]
 

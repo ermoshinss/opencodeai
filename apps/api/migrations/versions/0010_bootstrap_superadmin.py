@@ -5,12 +5,12 @@ Revises: 0009
 Create Date: 2026-10-10
 
 Создаёт суперадмина платформы. Учётные данные берутся из окружения:
-- SUPERADMIN_EMAIL    (по умолчанию `ermoshinss`);
+- SUPERADMIN_EMAIL    (обязателен, имя не хардкодится);
 - SUPERADMIN_PASSWORD (не хранится в репозитории).
 
 `granted_by = NULL` — единственный bootstrap-бэкдор: дальнейшие суперадмины
 назначаются только действующими суперадминами (админ-API) или SQL.
-Если пароль не задан (CI/безопасное окружение), роль не создаётся.
+Если email или пароль не заданы (CI/безопасное окружение), роль не создаётся.
 """
 
 from __future__ import annotations
@@ -43,9 +43,7 @@ def _from_envfile(key: str) -> str:
     return ""
 
 
-SUPERADMIN_EMAIL = (
-    os.getenv("SUPERADMIN_EMAIL") or _from_envfile("SUPERADMIN_EMAIL") or "ermoshinss"
-)
+SUPERADMIN_EMAIL = os.getenv("SUPERADMIN_EMAIL") or _from_envfile("SUPERADMIN_EMAIL")
 SUPERADMIN_PASSWORD = os.getenv("SUPERADMIN_PASSWORD") or _from_envfile("SUPERADMIN_PASSWORD")
 
 PBKDF2_ITERATIONS = 260_000
@@ -58,9 +56,10 @@ def _hash_password(password: str) -> str:
 
 
 def upgrade() -> None:
-    if not SUPERADMIN_PASSWORD:
+    if not SUPERADMIN_EMAIL or not SUPERADMIN_PASSWORD:
         log.warning(
-            "SUPERADMIN_PASSWORD не задан в окружении — суперадмин не создан (migration 0010)"
+            "SUPERADMIN_EMAIL/SUPERADMIN_PASSWORD не заданы в окружении — "
+            "суперадмин не создан (migration 0010)"
         )
         return
 

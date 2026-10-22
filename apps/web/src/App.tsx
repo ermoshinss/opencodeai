@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { api, authToken, setAuthToken } from "./api";
+import JobsScreen from "./JobsScreen";
 import type {
   Assignment,
   Device,
   Me,
   ModuleInfo,
+  Permission,
   Reading,
   Resource,
   Role,
@@ -14,7 +16,12 @@ import type {
   User,
 } from "./types";
 
-type View = { kind: "home"; homeId: string } | { kind: "admin" } | null;
+type View =
+  | { kind: "home"; homeId: string }
+  | { kind: "admin" }
+  | { kind: "access" }
+  | { kind: "jobs" }
+  | null;
 
 export default function App() {
   const [token, setToken] = useState<string | null>(authToken());
@@ -54,6 +61,18 @@ export default function App() {
           Платформа
         </button>
         <button
+          className={view?.kind === "access" ? "ghost-on" : "ghost"}
+          onClick={() => setView({ kind: "access" })}
+        >
+          Доступы
+        </button>
+        <button
+          className={view?.kind === "jobs" ? "ghost-on" : "ghost"}
+          onClick={() => setView({ kind: "jobs" })}
+        >
+          Вакансии
+        </button>
+        <button
           className="ghost"
           onClick={() => {
             setView(null);
@@ -68,6 +87,10 @@ export default function App() {
 
       {view?.kind === "admin" ? (
         <AdminPanel homes={homes} />
+      ) : view?.kind === "access" ? (
+        <AccessScreen onBack={() => setView(null)} currentUserId={me.user.id} />
+      ) : view?.kind === "jobs" ? (
+        <JobsScreen onBack={() => setView(null)} />
       ) : view?.kind === "home" ? (
         <HomePanel
           key={view.homeId}
@@ -92,7 +115,7 @@ export default function App() {
 
 function AuthScreen({ onAuthed }: { onAuthed: (token: string) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("ermoshinss");
+  const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -593,5 +616,303 @@ function AdminPanel({ homes }: { homes: Resource[] }) {
         <p className="muted">Всего домов: {homes.length}</p>
       </section>
     </main>
+  );
+}
+
+type AccessSection = "reference" | "superadmins";
+
+const ACCESS_SECTIONS: { key: AccessSection; title: string }[] = [
+  { key: "reference", title: "Справочник" },
+  { key: "superadmins", title: "Суперадмины" },
+];
+
+function AccessScreen({
+  onBack,
+  currentUserId,
+}: {
+  onBack: () => void;
+  currentUserId: string;
+}) {
+  const [section, setSection] = useState<AccessSection>("reference");
+  return (
+    <div className="access-layout">
+      <aside className="sidebar">
+        <button className="ghost" onClick={onBack}>← Назад</button>
+        <div className="sidebar-title">Управление доступами</div>
+        {ACCESS_SECTIONS.map((s) => (
+          <button
+            key={s.key}
+            className={section === s.key ? "nav-item active" : "nav-item"}
+            onClick={() => setSection(s.key)}
+          >
+            {s.title}
+          </button>
+        ))}
+      </aside>
+      <main className="access-content">
+        {section === "reference" && (
+          <>
+            <RoleReference />
+            <PermissionReference />
+          </>
+        )}
+        {section === "superadmins" && <SuperadminReference currentUserId={currentUserId} />}
+      </main>
+    </div>
+  );
+}
+
+function RoleReference() {
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, { can_view: boolean; can_edit: boolean }>>({});
+  const [alert, setAlert] = useState("");
+  const [saved, setSaved] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const data = await api.access.roles();
+      setRoles(data);
+      setDrafts(
+        Object.fromEntries(
+          data.map((r) => [r.id, { can_view: r.can_view, can_edit: r.can_edit }]),
+        ),
+      );
+      setAlert("");
+    } catch (e) {
+      setAlert(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fail = (e: unknown) => setAlert(e instanceof Error ? e.message : String(e));
+
+  const setDraft = (id: string, patch: Partial<{ can_view: boolean; can_edit: boolean }>) => {
+    setDrafts((prev) => {
+      const current = prev[id] ?? { can_view: false, can_edit: false };
+      const next = { ...current, ...patch };
+      if (next.can_edit) next.can_view = true;
+      return { ...prev, [id]: next };
+    });
+  };
+
+  const save = (role: Role) => {
+    const draft = drafts[role.id];
+    if (!draft) return;
+    setSaved("");
+    void api.access
+      .updateRoleRights(role.id, draft)
+      .then((updated) => {
+        setRoles((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        setDrafts((prev) => ({
+          ...prev,
+          [updated.id]: { can_view: updated.can_view, can_edit: updated.can_edit },
+        }));
+        setSaved(`Роль «${updated.code}» сохранена`);
+        setAlert("");
+      })
+      .catch(fail);
+  };
+
+  return (
+    <section className="panel">
+      <h2>Справочник ролей</h2>
+      <p className="muted">
+        Роль — шаблон прав: просмотр (view) и редактирование (edit, включает просмотр).
+        Роль superadmin защищена от изменения.
+      </p>
+      {alert && <div className="error-card">{alert}</div>}
+      {saved && <p className="ok">{saved}</p>}
+      <table>
+        <thead>
+          <tr>
+            <th>Код</th>
+            <th>Имя</th>
+            <th>Область</th>
+            <th>view</th>
+            <th>edit</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {roles.map((r) => {
+            const draft = drafts[r.id] ?? { can_view: r.can_view, can_edit: r.can_edit };
+            const locked = r.code === "superadmin";
+            const dirty = draft.can_view !== r.can_view || draft.can_edit !== r.can_edit;
+            return (
+              <tr key={r.id}>
+                <td><code>{r.code}</code></td>
+                <td>{r.name}</td>
+                <td>{r.scope}</td>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={draft.can_view}
+                    disabled={locked}
+                    onChange={(e) => setDraft(r.id, { can_view: e.target.checked })}
+                  />
+                </td>
+                <td>
+                  <input
+                    type="checkbox"
+                    checked={draft.can_edit}
+                    disabled={locked}
+                    onChange={(e) => setDraft(r.id, { can_edit: e.target.checked })}
+                  />
+                </td>
+                <td>
+                  {locked ? (
+                    <span className="muted">защищена</span>
+                  ) : (
+                    <button disabled={!dirty} onClick={() => save(r)}>Сохранить</button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function PermissionReference() {
+  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [alert, setAlert] = useState("");
+
+  useEffect(() => {
+    api.access
+      .permissions()
+      .then(setPermissions)
+      .catch((e) => setAlert(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  return (
+    <section className="panel">
+      <h2>Справочник прав</h2>
+      <p className="muted">Права узла дерева: просмотр и редактирование. Только для чтения.</p>
+      {alert && <div className="error-card">{alert}</div>}
+      <table>
+        <thead>
+          <tr>
+            <th>Код</th>
+            <th>Описание</th>
+            <th>Модуль</th>
+          </tr>
+        </thead>
+        <tbody>
+          {permissions.map((p) => (
+            <tr key={p.id}>
+              <td><code>{p.code}</code></td>
+              <td>{p.description}</td>
+              <td>{p.module_code}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function SuperadminReference({ currentUserId }: { currentUserId: string }) {
+  const [users, setUsers] = useState<User[]>([]);
+  const [superadmins, setSuperadmins] = useState<Superadmin[]>([]);
+  const [alert, setAlert] = useState("");
+  const [saved, setSaved] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [u, s] = await Promise.all([api.admin.users(), api.admin.superadmins()]);
+      setUsers(u);
+      setSuperadmins(s);
+      setAlert("");
+    } catch (e) {
+      setAlert(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fail = (e: unknown) => setAlert(e instanceof Error ? e.message : String(e));
+  const superIds = new Set(superadmins.map((s) => s.user_id));
+
+  const grant = (user: User) => {
+    setSaved("");
+    void api.admin
+      .grantSuperadmin(user.id)
+      .then(() => {
+        setSaved(`Пользователь «${user.email}» назначен суперадмином`);
+        void load();
+      })
+      .catch(fail);
+  };
+
+  const revoke = (user: User) => {
+    setSaved("");
+    void api.admin
+      .revokeSuperadmin(user.id)
+      .then(() => {
+        setSaved(`С пользователя «${user.email}» снят статус суперадмина`);
+        void load();
+      })
+      .catch(fail);
+  };
+
+  return (
+    <section className="panel">
+      <h2>Суперадмины платформы</h2>
+      <p className="muted">
+        Суперадмин имеет доступ ко всем домам и модулям (включая будущие). Снять статус
+        с самого себя нельзя — иначе можно потерять доступ к управлению.
+      </p>
+      {alert && <div className="error-card">{alert}</div>}
+      {saved && <p className="ok">{saved}</p>}
+      <table>
+        <thead>
+          <tr>
+            <th>Email</th>
+            <th>Имя</th>
+            <th>Статус</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((u) => {
+            const isSuper = superIds.has(u.id);
+            const isSelf = u.id === currentUserId;
+            return (
+              <tr key={u.id}>
+                <td><code>{u.email}</code></td>
+                <td>{u.name}</td>
+                <td>
+                  {isSuper ? (
+                    <span className="ok">суперадмин</span>
+                  ) : (
+                    <span className="muted">обычный</span>
+                  )}
+                </td>
+                <td>
+                  {isSuper ? (
+                    <button
+                      disabled={isSelf}
+                      title={isSelf ? "Нельзя снять статус с самого себя" : undefined}
+                      onClick={() => revoke(u)}
+                    >
+                      Снять
+                    </button>
+                  ) : (
+                    <button onClick={() => grant(u)}>Выдать</button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
   );
 }

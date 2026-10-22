@@ -5,6 +5,7 @@ import type {
   HomeStatus,
   Me,
   ModuleInfo,
+  Permission,
   Reading,
   Resource,
   Role,
@@ -110,6 +111,12 @@ export const api = {
       request<Superadmin>(`/admin/users/${userId}/superadmin`, { method: "POST" }),
     revokeSuperadmin: (userId: string) =>
       request<void>(`/admin/users/${userId}/superadmin`, { method: "DELETE" }),
+  },
+  access: {
+    roles: () => request<Role[]>("/admin/access/roles"),
+    permissions: () => request<Permission[]>("/admin/access/permissions"),
+    updateRoleRights: (roleId: string, data: { can_view: boolean; can_edit: boolean }) =>
+      request<Role>(`/admin/access/roles/${roleId}`, json("PATCH", data)),
   },
 };
 

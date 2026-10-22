@@ -10,8 +10,13 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import ApiError
 from app.modules.authorization import service
-from app.modules.authorization.models import Role, Superadmin
-from app.modules.authorization.schemas import RoleRead, SuperadminRead
+from app.modules.authorization.models import Permission, Role, Superadmin
+from app.modules.authorization.schemas import (
+    PermissionRead,
+    RoleRead,
+    RoleRightsUpdate,
+    SuperadminRead,
+)
 from app.modules.identity import service as identity_service
 from app.modules.identity.models import User
 from app.modules.identity.schemas import UserRead
@@ -50,6 +55,33 @@ def admin_list_roles(
 ) -> list[Role]:
     _require_superadmin(db, user)
     return service.list_roles(db)
+
+
+@router.get("/access/roles", response_model=list[RoleRead])
+def access_list_roles(
+    db: Session = Depends(get_db), user: User = Depends(identity_service.get_current_user)
+) -> list[Role]:
+    _require_superadmin(db, user)
+    return service.list_roles(db)
+
+
+@router.patch("/access/roles/{role_id}", response_model=RoleRead)
+def access_update_role_rights(
+    role_id: uuid.UUID,
+    data: RoleRightsUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(identity_service.get_current_user),
+) -> Role:
+    _require_superadmin(db, user)
+    return service.update_role_rights(db, role_id, data.can_view, data.can_edit)
+
+
+@router.get("/access/permissions", response_model=list[PermissionRead])
+def access_list_permissions(
+    db: Session = Depends(get_db), user: User = Depends(identity_service.get_current_user)
+) -> list[Permission]:
+    _require_superadmin(db, user)
+    return service.list_permissions(db)
 
 
 @router.get("/superadmins", response_model=list[SuperadminRead])
